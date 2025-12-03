@@ -196,9 +196,14 @@
                         <!-- Weather forecast will be populated by JavaScript -->
                     </div>
                     
-                    <button class="btn btn--outline" id="refresh-weather-btn" aria-label="Refresh weather information">
-                        Refresh Weather 🔄
-                    </button>
+                    <div class="weather-widget__actions">
+                        <button class="btn btn--outline" id="refresh-weather-btn" aria-label="Refresh weather information">
+                            <span id="refresh-btn-text">Refresh Weather 🔄</span>
+                        </button>
+                        <div class="weather-widget__updated" id="weather-updated" aria-label="Last updated time">
+                            <!-- Last updated timestamp will be populated by JavaScript -->
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>

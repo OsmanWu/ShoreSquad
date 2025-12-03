@@ -209,8 +209,12 @@ class ShoreSquadApp {
       location: document.getElementById('current-location'),
       temp: document.getElementById('current-temp'),
       condition: document.getElementById('weather-condition'),
-      forecast: document.getElementById('weather-forecast')
+      forecast: document.getElementById('weather-forecast'),
+      updated: document.getElementById('weather-updated')
     };
+
+    // Show loading state
+    this.updateWeatherLoadingState(true);
 
     // Check if we have cached data and it's not a refresh
     const cachedData = this.getCachedWeather();
@@ -233,6 +237,18 @@ class ShoreSquadApp {
     } catch (error) {
       console.warn('Weather data unavailable:', error.message);
       this.updateWeatherUI(weatherElements, this.getMockWeatherData());
+    } finally {
+      // Hide loading state
+      this.updateWeatherLoadingState(false);
+      
+      // Update timestamp
+      if (weatherElements.updated) {
+        weatherElements.updated.textContent = `Updated ${new Date().toLocaleTimeString('en-SG', { 
+          hour: '2-digit', 
+          minute: '2-digit',
+          timeZone: 'Asia/Singapore'
+        })}`;
+      }
     }
   }
 
@@ -252,39 +268,198 @@ class ShoreSquadApp {
     });
   }
 
-  // Fetch weather data (mock implementation)
+  // Fetch weather data from Singapore NEA APIs
   async fetchWeatherData(coords) {
-    // In a real app, this would call a weather API
-    // For demo purposes, we'll simulate an API response
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          location: 'Santa Monica Beach',
-          temperature: 24,
-          condition: 'Sunny',
-          forecast: [
-            { day: 'Today', temp: '24°C', condition: '☀️' },
-            { day: 'Tomorrow', temp: '22°C', condition: '⛅' },
-            { day: 'Thu', temp: '26°C', condition: '☀️' },
-            { day: 'Fri', temp: '20°C', condition: '🌧️' }
-          ]
-        });
-      }, 1000);
+    try {
+      // Fetch current weather data from multiple NEA APIs in parallel
+      const [temperatureData, humidityData, rainfallData, forecastData] = await Promise.all([
+        this.fetchNEAData('air-temperature'),
+        this.fetchNEAData('relative-humidity'), 
+        this.fetchNEAData('rainfall'),
+        this.fetchNEAData('4-day-weather-forecast')
+      ]);
+
+      // Process current weather from the closest station to Pasir Ris
+      const currentWeather = this.processCurrentWeather(temperatureData, humidityData, rainfallData);
+      
+      // Process 4-day forecast
+      const forecast = this.processForecastData(forecastData);
+
+      return {
+        location: 'Pasir Ris Beach, Singapore',
+        temperature: currentWeather.temperature,
+        condition: currentWeather.condition,
+        humidity: currentWeather.humidity,
+        rainfall: currentWeather.rainfall,
+        forecast: forecast
+      };
+    } catch (error) {
+      console.warn('NEA API unavailable, using fallback data:', error.message);
+      return this.getMockWeatherData();
+    }
+  }
+
+  // Fetch data from NEA API endpoints
+  async fetchNEAData(endpoint) {
+    const response = await fetch(`https://api.data.gov.sg/v1/environment/${endpoint}`, {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json'
+      }
+    });
+    
+    if (!response.ok) {
+      throw new Error(`NEA API error: ${response.status}`);
+    }
+    
+    return await response.json();
+  }
+
+  // Process current weather data from NEA APIs
+  processCurrentWeather(tempData, humidityData, rainfallData) {
+    // Find the station closest to Pasir Ris (coordinates: 1.381497, 103.955574)
+    const pasirRisCoords = { lat: 1.381497, lng: 103.955574 };
+    
+    // Get the most recent readings
+    const latestTemp = this.getClosestStationReading(tempData, pasirRisCoords);
+    const latestHumidity = this.getClosestStationReading(humidityData, pasirRisCoords);
+    const latestRainfall = this.getClosestStationReading(rainfallData, pasirRisCoords);
+    
+    // Determine weather condition based on data
+    let condition = 'Sunny';
+    if (latestRainfall && latestRainfall > 0.5) {
+      condition = 'Rainy';
+    } else if (latestHumidity && latestHumidity > 85) {
+      condition = 'Humid & Cloudy';
+    } else if (latestHumidity && latestHumidity > 70) {
+      condition = 'Partly Cloudy';
+    }
+    
+    return {
+      temperature: latestTemp || 28,
+      condition: condition,
+      humidity: latestHumidity || 75,
+      rainfall: latestRainfall || 0
+    };
+  }
+
+  // Get reading from station closest to target coordinates
+  getClosestStationReading(apiData, targetCoords) {
+    if (!apiData || !apiData.items || !apiData.items[0]) return null;
+    
+    const latestItem = apiData.items[0];
+    const stations = apiData.metadata?.stations || [];
+    
+    // Find closest station using simple distance calculation
+    let closestStation = null;
+    let minDistance = Infinity;
+    
+    stations.forEach(station => {
+      if (station.location) {
+        const distance = this.calculateDistance(
+          targetCoords.lat, targetCoords.lng,
+          station.location.latitude, station.location.longitude
+        );
+        if (distance < minDistance) {
+          minDistance = distance;
+          closestStation = station;
+        }
+      }
+    });
+    
+    // Get reading from closest station
+    if (closestStation && latestItem.readings) {
+      const reading = latestItem.readings.find(r => r.station_id === closestStation.id);
+      return reading ? reading.value : null;
+    }
+    
+    // Fallback: use first available reading
+    return latestItem.readings && latestItem.readings[0] ? latestItem.readings[0].value : null;
+  }
+
+  // Calculate simple distance between two coordinates
+  calculateDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371; // Earth's radius in km
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon/2) * Math.sin(dLon/2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  }
+
+  // Process 4-day forecast data from NEA API
+  processForecastData(forecastData) {
+    if (!forecastData || !forecastData.items || !forecastData.items[0]) {
+      return this.getFallbackForecast();
+    }
+    
+    const forecasts = forecastData.items[0].forecasts || [];
+    const days = ['Today', 'Tomorrow', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'];
+    
+    return forecasts.slice(0, 4).map((forecast, index) => {
+      const dayName = index === 0 ? 'Today' : 
+                     index === 1 ? 'Tomorrow' : 
+                     this.getDayName(new Date(forecast.date));
+      
+      return {
+        day: dayName,
+        temp: `${forecast.temperature.low}-${forecast.temperature.high}°C`,
+        condition: this.getWeatherEmoji(forecast.forecast),
+        description: forecast.forecast,
+        humidity: `${forecast.relative_humidity.low}-${forecast.relative_humidity.high}%`,
+        wind: `${forecast.wind.speed.low}-${forecast.wind.speed.high} km/h ${forecast.wind.direction}`
+      };
     });
   }
 
-  // Update weather UI
+  // Get day name from date
+  getDayName(date) {
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return days[date.getDay()];
+  }
+
+  // Convert weather description to emoji
+  getWeatherEmoji(description) {
+    const desc = description.toLowerCase();
+    if (desc.includes('thunder') || desc.includes('storm')) return '⛈️';
+    if (desc.includes('heavy') && desc.includes('rain')) return '🌧️';
+    if (desc.includes('shower') || desc.includes('rain')) return '🌦️';
+    if (desc.includes('cloudy')) return '☁️';
+    if (desc.includes('partly')) return '⛅';
+    if (desc.includes('fair') || desc.includes('sunny')) return '☀️';
+    return '🌤️';
+  }
+
+  // Fallback forecast if API fails
+  getFallbackForecast() {
+    return [
+      { day: 'Today', temp: '24-32°C', condition: '⛅', description: 'Partly Cloudy' },
+      { day: 'Tomorrow', temp: '25-33°C', condition: '🌦️', description: 'Light Showers' },
+      { day: 'Thu', temp: '24-31°C', condition: '☁️', description: 'Cloudy' },
+      { day: 'Fri', temp: '25-32°C', condition: '☀️', description: 'Fair & Warm' }
+    ];
+  }
+
+  // Update weather UI with enhanced data
   updateWeatherUI(elements, data) {
     if (elements.location) elements.location.textContent = data.location;
     if (elements.temp) elements.temp.textContent = `${data.temperature}°C`;
-    if (elements.condition) elements.condition.textContent = data.condition;
+    if (elements.condition) {
+      let conditionText = data.condition;
+      if (data.humidity) conditionText += ` • ${data.humidity}% humidity`;
+      if (data.rainfall && data.rainfall > 0) conditionText += ` • ${data.rainfall}mm rain`;
+      elements.condition.textContent = conditionText;
+    }
     
     if (elements.forecast && data.forecast) {
       elements.forecast.innerHTML = data.forecast.map(item => `
-        <div class="forecast-item" role="listitem">
+        <div class="forecast-item" role="listitem" title="${item.description || item.day}">
           <div class="forecast-day">${item.day}</div>
-          <div class="forecast-icon" aria-hidden="true">${item.condition}</div>
+          <div class="forecast-icon" aria-hidden="true" title="${item.description || ''}">${item.condition}</div>
           <div class="forecast-temp">${item.temp}</div>
+          ${item.humidity ? `<div class="forecast-humidity">${item.humidity}</div>` : ''}
+          ${item.wind ? `<div class="forecast-wind">${item.wind}</div>` : ''}
         </div>
       `).join('');
     }
@@ -318,17 +493,47 @@ class ShoreSquadApp {
     return Date.now() - timestamp < 30 * 60 * 1000; // 30 minutes
   }
 
-  // Mock weather data for fallback
+  // Mock weather data for fallback (Singapore conditions)
   getMockWeatherData() {
     return {
-      location: 'Beach Location',
-      temperature: 22,
-      condition: 'Perfect for cleanup! ✨',
+      location: 'Pasir Ris Beach, Singapore',
+      temperature: 29,
+      condition: 'Perfect for cleanup!',
+      humidity: 78,
+      rainfall: 0,
       forecast: [
-        { day: 'Today', temp: '22°C', condition: '✨' },
-        { day: 'Tomorrow', temp: '24°C', condition: '☀️' },
-        { day: 'Thu', temp: '21°C', condition: '⛅' },
-        { day: 'Fri', temp: '19°C', condition: '🌦️' }
+        { 
+          day: 'Today', 
+          temp: '25-32°C', 
+          condition: '☀️',
+          description: 'Fair & Warm',
+          humidity: '65-85%',
+          wind: '10-15 km/h NE'
+        },
+        { 
+          day: 'Tomorrow', 
+          temp: '24-31°C', 
+          condition: '⛅',
+          description: 'Partly Cloudy',
+          humidity: '70-90%',
+          wind: '8-18 km/h E'
+        },
+        { 
+          day: 'Thu', 
+          temp: '25-33°C', 
+          condition: '🌦️',
+          description: 'Afternoon Showers',
+          humidity: '75-95%',
+          wind: '5-12 km/h SE'
+        },
+        { 
+          day: 'Fri', 
+          temp: '26-32°C', 
+          condition: '☁️',
+          description: 'Cloudy',
+          humidity: '70-88%',
+          wind: '12-20 km/h NW'
+        }
       ]
     };
   }
@@ -588,6 +793,33 @@ class ShoreSquadApp {
   checkNetworkStatus() {
     if (!navigator.onLine) {
       this.showNotification('You\'re currently offline. Some features may be limited. 📱', 'warning');
+    }
+  }
+
+  // Utility: Throttle function for performance
+  throttle(func, limit) {
+    let inThrottle;
+    return function() {
+      const args = arguments;
+      const context = this;
+      if (!inThrottle) {
+        func.apply(context, args);
+        inThrottle = true;
+        setTimeout(() => inThrottle = false, limit);
+      }
+    };
+  }
+
+  // Update weather loading state
+  updateWeatherLoadingState(isLoading) {
+    const refreshBtn = document.getElementById('refresh-weather-btn');
+    const refreshBtnText = document.getElementById('refresh-btn-text');
+    
+    if (refreshBtn) {
+      refreshBtn.disabled = isLoading;
+      if (refreshBtnText) {
+        refreshBtnText.textContent = isLoading ? 'Loading... ⏳' : 'Refresh Weather 🔄';
+      }
     }
   }
 
