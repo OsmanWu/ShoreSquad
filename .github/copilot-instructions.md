@@ -1,13 +1,13 @@
 <!-- ShoreSquad Project Instructions -->
 - [x] Verify that the copilot-instructions.md file in the .github directory is created.
 - [x] Clarify Project Requirements - ShoreSquad beach cleanup coordination app
-- [ ] Scaffold the Project - Create HTML5, CSS, JS, Live Server, Git setup
-- [ ] Customize the Project - Implement brand colors, interactive features, UX principles
-- [ ] Install Required Extensions - None needed for basic web project
-- [ ] Compile the Project - No compilation needed for static web project
-- [ ] Create and Run Task - Setup Live Server task
-- [ ] Launch the Project - Launch in Live Server
-- [ ] Ensure Documentation is Complete - Update README.md
+- [x] Scaffold the Project - Create HTML5, CSS, JS, Live Server, Git setup
+- [x] Customize the Project - Implement brand colors, interactive features, UX principles
+- [x] Install Required Extensions - None needed for basic web project
+- [x] Compile the Project - No compilation needed for static web project
+- [x] Create and Run Task - Setup Live Server task
+- [x] Launch the Project - Launch in Live Server
+- [x] Ensure Documentation is Complete - Update README.md
 
 ## ShoreSquad - Beach Cleanup Coordination App
 Rally your crew, track weather, and hit the next beach cleanup with our dope map app!

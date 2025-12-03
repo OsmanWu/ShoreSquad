@@ -104,9 +104,33 @@
                     </div>
                 </div>
                 <div class="hero__visual">
-                    <div class="hero__map-placeholder" role="img" aria-label="Interactive beach cleanup map preview">
-                        <div class="hero__map-pin" aria-hidden="true">📍</div>
-                        <div class="hero__weather-widget" aria-hidden="true">☀️ 24°C</div>
+                    <div class="hero__map-container" role="img" aria-label="Interactive beach cleanup map - Next cleanup at Pasir Ris">
+                        <iframe 
+                            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3988.7234567890123!2d103.955574!3d1.381497!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMcKwMjInNTMuNCJOIDEwM8KwNTcnMjAuMSJF!5e1!3m2!1sen!2ssg!4v1701601234567!5m2!1sen!2ssg"
+                            width="400" 
+                            height="300" 
+                            style="border:0;" 
+                            allowfullscreen="" 
+                            loading="lazy" 
+                            referrerpolicy="no-referrer-when-downgrade"
+                            title="Next Cleanup Location: Pasir Ris Beach"
+                            aria-label="Google Maps showing next beach cleanup location at Pasir Ris">
+                        </iframe>
+                        <div class="hero__map-overlay">
+                            <div class="hero__cleanup-info">
+                                <div class="cleanup-badge">
+                                    <span class="cleanup-badge__icon" aria-hidden="true">📍</span>
+                                    <span class="cleanup-badge__text">Next Cleanup</span>
+                                </div>
+                                <div class="cleanup-location">
+                                    <strong>Pasir Ris Beach</strong>
+                                </div>
+                                <div class="cleanup-coords">
+                                    1.381497, 103.955574
+                                </div>
+                            </div>
+                            <div class="hero__weather-widget" aria-hidden="true">☀️ 24°C</div>
+                        </div>
                     </div>
                 </div>
             </div>
